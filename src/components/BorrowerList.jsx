@@ -8,10 +8,10 @@ import {
 } from '../utils/loanCalculations';
 
 const TABS = [
-  { id: 'all', label: 'All Accounts' },
-  { id: 'monthly', label: 'Monthly Byaj' },
-  { id: 'weekly', label: 'Weekly Hafta' },
-  { id: 'udhaar', label: 'No-Byaj Udhaar' },
+  { id: 'all', label: 'All Accounts', short: 'All' },
+  { id: 'monthly', label: 'Monthly Byaj', short: 'Byaj' },
+  { id: 'weekly', label: 'Weekly Hafta', short: 'Hafta' },
+  { id: 'udhaar', label: 'No-Byaj Udhaar', short: 'Udhaar' },
 ];
 
 export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
@@ -28,38 +28,40 @@ export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
   });
 
   return (
-    <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+    <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="p-3 sm:p-4 border-b border-slate-200 space-y-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
           {TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-3.5 py-2 min-h-10 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {tab.label}
+              <span className="sm:hidden">{tab.short}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
             </button>
           ))}
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 md:w-64">
+          <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search borrower..."
-              className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              enterKeyHint="search"
+              className="w-full pl-9 pr-3 py-2.5 min-h-11 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
           <button
             onClick={onAddNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
             Add Entry
@@ -82,11 +84,11 @@ export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
               <div
                 key={loan.id}
                 onClick={() => onSelectLoan(loan.id)}
-                className="p-4 flex items-center justify-between gap-4 hover:bg-slate-50 transition-colors cursor-pointer"
+                className="px-4 py-3.5 min-h-[4.5rem] flex items-center justify-between gap-3 active:bg-slate-100 hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-semibold text-slate-900 text-sm sm:text-base truncate">
+                    <h3 className="font-semibold text-slate-900 text-[15px] sm:text-base truncate">
                       {loan.name}
                     </h3>
                     <span
@@ -99,10 +101,10 @@ export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
                       }`}
                     >
                       {loan.category === 'monthly'
-                        ? `Monthly ${loan.interestRate}%`
+                        ? `${loan.interestRate}%`
                         : loan.category === 'weekly'
-                        ? `Weekly ${formatINR(loan.weeklyInstallment)}`
-                        : 'No Interest'}
+                        ? formatINR(loan.weeklyInstallment)
+                        : 'Udhaar'}
                     </span>
                     {isSettled && (
                       <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">
@@ -111,11 +113,11 @@ export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
                     )}
                   </div>
 
-                  <div className="mt-1 text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
+                  <div className="mt-1 text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
                     <span>Given: {formatDateIN(loan.startDate)}</span>
                     {loan.category === 'monthly' && (
                       <span>
-                        Due: {getOrdinal(loan.dueDay)} · Expected:{' '}
+                        Due {getOrdinal(loan.dueDay)} ·{' '}
                         <strong className="text-slate-700">
                           {formatINR(getMonthlyExpectedInterest(loan))}/mo
                         </strong>
@@ -123,19 +125,19 @@ export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
                     )}
                     {loan.category === 'weekly' && wStats && (
                       <span>
-                        Collected: <strong className="text-slate-700">{formatINR(wStats.totalCollected)}</strong> /{' '}
-                        {formatINR(loan.targetAmount)}
+                        <strong className="text-slate-700">{formatINR(wStats.totalCollected)}</strong>{' '}
+                        / {formatINR(loan.targetAmount)}
                       </span>
                     )}
                     {loan.category === 'udhaar' && loan.notes && (
-                      <span className="truncate max-w-xs">{loan.notes}</span>
+                      <span className="truncate max-w-[12rem]">{loan.notes}</span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    <div className="text-sm sm:text-base font-bold text-slate-900">
+                    <div className="text-[15px] sm:text-base font-bold text-slate-900">
                       {formatINR(loan.remainingPrincipal)}
                     </div>
                     {loan.category === 'monthly' && mStatus && !isSettled && (
@@ -159,7 +161,7 @@ export default function BorrowerList({ loans, onSelectLoan, onAddNew }) {
                       </div>
                     )}
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-5 h-5 text-slate-300" />
                 </div>
               </div>
             );
