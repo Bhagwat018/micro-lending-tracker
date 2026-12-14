@@ -5,16 +5,22 @@ import {
   Upload,
   FileSpreadsheet,
   Plus,
-  MoreVertical,
+  Bell,
+  BellOff,
+  LayoutDashboard,
+  Users,
 } from 'lucide-react';
 import { INITIAL_LOANS, STORAGE_KEY } from './data/seedData';
 import { computeDashboardKPIs } from './utils/loanCalculations';
-import { getTodayISO } from './utils/formatters';
+import { formatINR, getTodayISO } from './utils/formatters';
 import KpiCards from './components/KpiCards';
 import ActionTracker from './components/ActionTracker';
 import BorrowerList from './components/BorrowerList';
 import LedgerDrawer from './components/LedgerDrawer';
 import LoanModal from './components/LoanModal';
+import DueReminderBanner from './components/DueReminderBanner';
+
+const NOTIF_DATE_KEY = 'laldayri_last_notif_date';
 
 function loadInitialLoans() {
   try {
@@ -34,10 +40,13 @@ function loadInitialLoans() {
 export default function App() {
   const [loans, setLoans] = useState(loadInitialLoans);
   const [selectedLoanId, setSelectedLoanId] = useState(null);
-  const [modalLoan, setModalLoan] = useState(undefined); // undefined = closed, null = new, object = edit
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [modalLoan, setModalLoan] = useState(undefined);
+  const [mobileTab, setMobileTab] = useState('dashboard'); // 'dashboard' | 'accounts'
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [notifPermission, setNotifPermission] = useState(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
   const fileInputRef = useRef(null);
-  const menuRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -47,22 +56,48 @@ export default function App() {
     }
   }, [loans]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointer = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', onPointer);
-    return () => document.removeEventListener('pointerdown', onPointer);
-  }, [menuOpen]);
-
   const kpis = useMemo(() => computeDashboardKPIs(loans), [loans]);
   const selectedLoan = useMemo(
     () => loans.find((l) => l.id === selectedLoanId) || null,
     [loans, selectedLoanId]
   );
+
+  // Fire a local browser notification once per day if permission is granted and dues exist
+  useEffect(() => {
+    if (notifPermission !== 'granted' || kpis.pendingDues.length === 0) return;
+    const today = getTodayISO();
+    if (localStorage.getItem(NOTIF_DATE_KEY) === today) return;
+
+    const totalDue = kpis.pendingDues.reduce((s, d) => s + Number(d.amount || 0), 0);
+    const names = kpis.pendingDues.map((d) => d.name.split(' ')[0]).join(', ');
+    try {
+      new Notification(`LalDayri: ${kpis.pendingDues.length} Payment(s) Due`, {
+        body: `Total ${formatINR(totalDue)} due from: ${names}`,
+      });
+      localStorage.setItem(NOTIF_DATE_KEY, today);
+    } catch {
+      // Ignore on browsers that require ServiceWorker for Notification constructor
+    }
+  }, [notifPermission, kpis.pendingDues]);
+
+  const handleEnableNotifications = async () => {
+    if (typeof Notification === 'undefined') {
+      alert('Browser notifications are not supported on this device.');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      const totalDue = kpis.pendingDues.reduce((s, d) => s + Number(d.amount || 0), 0);
+      new Notification('LalDayri Reminders Enabled', {
+        body:
+          kpis.pendingDues.length > 0
+            ? `${kpis.pendingDues.length} payment(s) due (${formatINR(totalDue)})`
+            : 'You will be notified when any Byaj or Hafta is due.',
+      });
+      localStorage.setItem(NOTIF_DATE_KEY, getTodayISO());
+    }
+  };
 
   const handleAddPayment = (loanId, payment) => {
     setLoans((prev) =>
@@ -152,7 +187,6 @@ export default function App() {
     a.download = `laldayri-backup-${getTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setMenuOpen(false);
   };
 
   const handleImportJSON = (e) => {
@@ -211,77 +245,77 @@ export default function App() {
     a.download = `laldayri-report-${getTodayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    setMenuOpen(false);
   };
 
   return (
-    <div className="min-h-dvh bg-slate-50 flex flex-col">
-      <header
-        className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30"
-        style={{ paddingTop: 'env(safe-area-inset-top)' }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-sm shrink-0">
+    <div className="min-h-screen bg-slate-50 flex flex-col pb-20 md:pb-6">
+      {/* Top Header */}
+      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-sm">
               <BookOpen className="w-5 h-5 text-white" />
             </div>
-            <div className="min-w-0">
+            <div>
               <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
                 LalDayri
               </h1>
-              <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                Khata &amp; Byaj · Offline
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Khata &amp; Byaj · Offline-First
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
-              onClick={() => setModalLoan(null)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 min-h-10 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+              onClick={handleEnableNotifications}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                notifPermission === 'granted'
+                  ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700/60'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+              }`}
+              title={
+                notifPermission === 'granted'
+                  ? 'Local Reminders Active'
+                  : 'Enable Local Payment Reminders'
+              }
             >
-              <Plus className="w-4 h-4" />
-              New Loan
+              {notifPermission === 'granted' ? (
+                <Bell className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <BellOff className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              <span className="hidden sm:inline">
+                {notifPermission === 'granted' ? 'Reminders On' : 'Remind Me'}
+              </span>
             </button>
 
-            <div className="relative" ref={menuRef}>
-              <button
-                onClick={() => setMenuOpen((v) => !v)}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
-                aria-label="Backup and reports"
-                aria-expanded={menuOpen}
-              >
-                <MoreVertical className="w-5 h-5" />
-              </button>
-              {menuOpen && (
-                <div className="absolute right-0 mt-2 w-52 rounded-xl bg-white text-slate-800 shadow-xl border border-slate-200 py-1.5 z-50">
-                  <button
-                    onClick={handleExportCSV}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-3 text-sm font-medium hover:bg-slate-50 cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                    CSV Report
-                  </button>
-                  <button
-                    onClick={handleExportJSON}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-3 text-sm font-medium hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Download className="w-4 h-4 text-indigo-600" />
-                    Export Backup
-                  </button>
-                  <button
-                    onClick={() => {
-                      fileInputRef.current?.click();
-                      setMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-3 text-sm font-medium hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Upload className="w-4 h-4 text-amber-600" />
-                    Import Backup
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              onClick={handleExportCSV}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+              title="Download CSV Report"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden md:inline">CSV</span>
+            </button>
+
+            <button
+              onClick={handleExportJSON}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+              title="Export JSON Backup"
+            >
+              <Download className="w-3.5 h-3.5 text-indigo-400" />
+              <span className="hidden md:inline">Backup</span>
+            </button>
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+              title="Import JSON Backup"
+            >
+              <Upload className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden md:inline">Restore</span>
+            </button>
             <input
               ref={fileInputRef}
               type="file"
@@ -289,36 +323,80 @@ export default function App() {
               onChange={handleImportJSON}
               className="hidden"
             />
+
+            <button
+              onClick={() => setModalLoan(null)}
+              className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              New Loan
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-28 sm:py-6 space-y-4 sm:space-y-6">
-        <KpiCards kpis={kpis} onSelectLoan={(id) => setSelectedLoanId(id)} />
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
+        {!bannerDismissed && (
+          <DueReminderBanner
+            pendingDues={kpis.pendingDues}
+            onSelectLoan={(id) => setSelectedLoanId(id)}
+            onDismiss={() => setBannerDismissed(true)}
+          />
+        )}
 
-        <ActionTracker
-          loans={loans}
-          onQuickPayment={handleAddPayment}
-          onSelectLoan={(id) => setSelectedLoanId(id)}
-        />
+        {/* On Mobile, show Dashboard tab or Accounts tab; on Desktop show all */}
+        <div className={mobileTab === 'dashboard' ? 'space-y-5 sm:space-y-6' : 'hidden md:block space-y-6'}>
+          <KpiCards kpis={kpis} onSelectLoan={(id) => setSelectedLoanId(id)} />
 
-        <BorrowerList
-          loans={loans}
-          onSelectLoan={(id) => setSelectedLoanId(id)}
-          onAddNew={() => setModalLoan(null)}
-        />
+          <ActionTracker
+            loans={loans}
+            onQuickPayment={handleAddPayment}
+            onSelectLoan={(id) => setSelectedLoanId(id)}
+          />
+        </div>
+
+        <div className={mobileTab === 'accounts' ? 'block' : 'hidden md:block'}>
+          <BorrowerList
+            loans={loans}
+            onSelectLoan={(id) => setSelectedLoanId(id)}
+            onAddNew={() => setModalLoan(null)}
+          />
+        </div>
       </main>
 
-      <button
-        type="button"
-        onClick={() => setModalLoan(null)}
-        className="sm:hidden fixed z-40 right-4 w-14 h-14 rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 flex items-center justify-center active:scale-95 transition-transform"
-        style={{ bottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
-        aria-label="Add new loan"
-      >
-        <Plus className="w-7 h-7" />
-      </button>
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-4 py-2 flex items-center justify-around shadow-lg">
+        <button
+          onClick={() => setMobileTab('dashboard')}
+          className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-semibold cursor-pointer ${
+            mobileTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-500'
+          }`}
+        >
+          <LayoutDashboard className="w-5 h-5" />
+          <span>Dashboard</span>
+        </button>
 
+        <button
+          onClick={() => setModalLoan(null)}
+          className="flex items-center gap-1.5 px-5 py-2.5 -mt-5 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 active:scale-95 transition-transform cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add Loan</span>
+        </button>
+
+        <button
+          onClick={() => setMobileTab('accounts')}
+          className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-semibold cursor-pointer ${
+            mobileTab === 'accounts' ? 'text-indigo-600' : 'text-slate-500'
+          }`}
+        >
+          <Users className="w-5 h-5" />
+          <span>Accounts ({loans.length})</span>
+        </button>
+      </nav>
+
+      {/* Ledger Drawer */}
       {selectedLoan && (
         <LedgerDrawer
           loan={selectedLoan}
@@ -330,6 +408,7 @@ export default function App() {
         />
       )}
 
+      {/* Add / Edit Loan Modal */}
       {modalLoan !== undefined && (
         <LoanModal
           initialLoan={modalLoan}
