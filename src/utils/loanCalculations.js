@@ -17,6 +17,12 @@ export function getMonthlyStatus(loan, now = new Date()) {
     return { status: 'settled', label: 'Settled' };
   }
   const monthKey = getCurrentMonthKey(now);
+  if (loan.interestStartMonth && monthKey < loan.interestStartMonth) {
+    return {
+      status: 'upcoming',
+      label: 'Starts Next Month',
+    };
+  }
   const interestPayment = (loan.payments || []).find(
     (p) => p.type === 'interest' && p.date.startsWith(monthKey)
   );
