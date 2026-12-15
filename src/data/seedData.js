@@ -12,7 +12,7 @@ export const INITIAL_LOANS = [
     dueDay: 12,
     interestStartMonth: '2027-01',
     phone: '',
-    notes: 'Monthly interest @ 5% (Starts Jan 2027)',
+    notes: 'First month me byaj nahi liya hai, poore ₹30,000 diye the (Starts Jan 2027)',
     payments: [],
     status: 'active',
   },
